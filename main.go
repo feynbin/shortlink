@@ -13,9 +13,10 @@ import (
 
 // 真希望雨能下不停
 var (
-	// mu 保护 codeToURL 和 counter。读用 RLock，写用 Lock。
+	// mu 保护 codeToURL、order 和 counter。读用 RLock，写用 Lock。
 	mu        sync.RWMutex
 	codeToURL = map[string]string{}
+	order     []string // 按创建顺序保存短码，供列表接口使用
 	counter   int
 )
 
@@ -46,6 +47,7 @@ func handleShorten(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	code := generateCode()
 	codeToURL[code] = req.URL
+	order = append(order, code)
 	mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
@@ -68,16 +70,39 @@ func handleRedirect(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, url, http.StatusFound)
 }
+
+type linkItem struct {
+	Code string `json:"code"`
+	URL  string `json:"url"`
+}
+
+// handleList 返回已创建的短链列表，按创建顺序排列。
+func handleList(w http.ResponseWriter, r *http.Request) {
+	mu.RLock()
+	items := make([]linkItem, 0, len(order))
+	for _, code := range order {
+		items = append(items, linkItem{Code: code, URL: codeToURL[code]})
+	}
+	mu.RUnlock()
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(items)
+}
+
 func main() {
 	// 我爱上给我 勇气的ranie love
 
 	r := gin.Default()
+
+	// 前端页面
+	r.StaticFile("/", "./index.html")
 
 	// 复用现有的 net/http handler，测试和行为保持不变。
 	r.GET("/hello", gin.WrapF(func(w http.ResponseWriter, req *http.Request) {
 		fmt.Fprintln(w, "hello, world")
 	}))
 	r.POST("/shorten", gin.WrapF(handleShorten))
+	r.GET("/api/links", gin.WrapF(handleList))
 	r.GET("/:code", gin.WrapF(handleRedirect))
 
 	fmt.Println("服务启动，监听 :8081")

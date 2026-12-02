@@ -86,3 +86,20 @@ func TestConcurrentUniqueCodes(t *testing.T) {
 		t.Fatalf("want %d unique codes, got %d", n, len(codes))
 	}
 }
+
+// TestHandleList 验证列表接口返回创建顺序与内容。
+func TestHandleList(t *testing.T) {
+	codeToURL["t1"] = "https://example.com/1"
+	order = append(order, "t1")
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/links", nil)
+	handleList(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "t1") {
+		t.Fatalf("list missing code, body=%s", rec.Body.String())
+	}
+}

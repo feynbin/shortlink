@@ -1,9 +1,11 @@
 # shortlink
 
-一个用 Go 标准库实现的短链接服务，重点是**并发安全**和**可测试性**，不依赖第三方框架。
+一个用 Go 实现的短链接服务，路由使用 Gin，业务 handler 基于 `net/http`，重点是**并发安全**和**可测试性**。
 
 ## 功能
 
+- 网页版：打开 `http://localhost:8081/` 即可创建和查看短链
+- `GET /api/links`：返回已创建的短链列表
 - `POST /shorten`：提交长链接，返回短码
 - `GET /:code`：按短码 302 跳转到原始链接
 - `GET /hello`：健康检查
@@ -12,18 +14,18 @@
 
 ```bash
 go run .
-# 服务启动，监听 :8080
+# 服务启动，监听 :8081
 ```
 
 ```bash
 # 生成短码
-curl -X POST http://127.0.0.1:8080/shorten \
+curl -X POST http://127.0.0.1:8081/shorten \
   -H 'Content-Type: application/json' \
   -d '{"url":"https://example.com/some/long/path"}'
 # {"code":"1"}
 
 # 跳转
-curl -i http://127.0.0.1:8080/1
+curl -i http://127.0.0.1:8081/1
 # HTTP/1.1 302 Found
 # Location: https://example.com/some/long/path
 ```
