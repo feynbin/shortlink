@@ -31,7 +31,7 @@ func postJSON(r http.Handler, path, body string) *httptest.ResponseRecorder {
 func TestShortenAndRedirect(t *testing.T) {
 	r := newTestRouter()
 
-	rec := postJSON(r, "/shorten", `{"url":"https://douyin.com/follow"}`)
+	rec := postJSON(r, "/shorten", `{"url":"https://chat.deepseek.com"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("shorten: want 200, got %d, body=%s", rec.Code, rec.Body.String())
 	}
@@ -53,7 +53,7 @@ func TestShortenAndRedirect(t *testing.T) {
 	if rr.Code != http.StatusFound {
 		t.Fatalf("redirect: want 302, got %d", rr.Code)
 	}
-	if loc := rr.Header().Get("Location"); loc != "https://douyin.com/follow" {
+	if loc := rr.Header().Get("Location"); loc != "https://chat.deepseek.com" {
 		t.Fatalf("bad location: %s", loc)
 	}
 }
