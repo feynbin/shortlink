@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/gin-gonic/gin"
 )
 
 // 真希望雨能下不停
@@ -69,11 +71,17 @@ func handleRedirect(w http.ResponseWriter, r *http.Request) {
 func main() {
 	// 我爱上给我 勇气的ranie love
 
-	http.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
+	r := gin.Default()
+
+	// 复用现有的 net/http handler，测试和行为保持不变。
+	r.GET("/hello", gin.WrapF(func(w http.ResponseWriter, req *http.Request) {
 		fmt.Fprintln(w, "hello, world")
-	})
-	http.HandleFunc("/shorten", handleShorten)
-	http.HandleFunc("/", handleRedirect)
-	fmt.Println("服务启动，监听 :8080")
-	http.ListenAndServe(":8080", nil)
+	}))
+	r.POST("/shorten", gin.WrapF(handleShorten))
+	r.GET("/:code", gin.WrapF(handleRedirect))
+
+	fmt.Println("服务启动，监听 :8081")
+	if err := r.Run(":8081"); err != nil {
+		fmt.Println("启动失败:", err)
+	}
 }
