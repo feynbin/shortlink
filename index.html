@@ -3,54 +3,102 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>shortlink</title>
+<title>短链接转换</title>
 <style>
-  :root { --bg:#0f1115; --card:#171a21; --line:#262b36; --fg:#e6e9ef; --muted:#8b93a7; --accent:#5b9dff; --ok:#3ecf8e; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.6 -apple-system,"Segoe UI","Noto Sans CJK SC",sans-serif; }
-  .wrap { max-width:640px; margin:0 auto; padding:48px 20px 64px; }
-  h1 { font-size:20px; margin:0 0 6px; }
-  .sub { color:var(--muted); font-size:13px; margin-bottom:24px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
-  form { display:flex; gap:10px; }
-  input[type=url] { flex:1; background:#0d1016; border:1px solid var(--line); border-radius:8px;
-    padding:11px 13px; color:var(--fg); font-size:14px; outline:none; }
-  input[type=url]:focus { border-color:var(--accent); }
-  button { background:var(--accent); color:#08101f; border:0; border-radius:8px; padding:11px 18px;
-    font-weight:600; cursor:pointer; white-space:nowrap; }
-  button:disabled { opacity:.5; cursor:default; }
-  #result { margin-top:14px; font-size:13px; min-height:20px; color:var(--muted); }
-  #result a { color:var(--ok); text-decoration:none; font-family:ui-monospace,monospace; }
-  ul { list-style:none; margin:22px 0 0; padding:0; }
-  li { display:flex; gap:10px; align-items:center; padding:11px 2px; border-bottom:1px solid var(--line); font-size:13.5px; }
-  li:last-child { border-bottom:0; }
-  .code { font-family:ui-monospace,monospace; color:var(--accent); flex:none; min-width:52px; }
-  .url { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
-  .copy { background:transparent; border:1px solid var(--line); color:var(--muted); font-size:12px;
-    padding:4px 9px; border-radius:6px; font-weight:400; }
-  .copy:hover { border-color:var(--accent); color:var(--fg); }
-  .empty { color:var(--muted); font-size:13px; padding:16px 2px; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f5f6f8;
+    background-image: radial-gradient(circle at 50% 0%, #ffffff 0%, #f5f6f8 60%);
+    color: #1c1f26;
+    font: 15px/1.6 -apple-system, "Segoe UI", "Noto Sans CJK SC", "PingFang SC", sans-serif;
+    padding: 32px 20px;
+  }
+  .wrap { width: 100%; max-width: 560px; }
+  .title { text-align: center; font-size: 26px; font-weight: 650; letter-spacing: .02em; margin: 0 0 8px; }
+  .subtitle { text-align: center; color: #7a8290; font-size: 13.5px; margin: 0 0 28px; }
+  .card {
+    background: #fff;
+    border: 1px solid #e8eaee;
+    border-radius: 16px;
+    padding: 26px;
+    box-shadow: 0 8px 28px rgba(24, 32, 48, .06), 0 1px 3px rgba(24, 32, 48, .04);
+  }
+  form { display: flex; gap: 10px; }
+  input[type=url] {
+    flex: 1; min-width: 0;
+    border: 1px solid #dfe3e9; border-radius: 10px;
+    padding: 13px 14px; font-size: 14.5px; color: #1c1f26;
+    background: #fbfcfd; outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input[type=url]::placeholder { color: #a9b0bd; }
+  input[type=url]:focus { border-color: #3b7cff; box-shadow: 0 0 0 3px rgba(59,124,255,.12); background:#fff; }
+  button.primary {
+    border: 0; border-radius: 10px; padding: 13px 20px;
+    background: #1c1f26; color: #fff; font-size: 14.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+    transition: background .15s, transform .05s;
+  }
+  button.primary:hover { background: #2b3038; }
+  button.primary:active { transform: translateY(1px); }
+  button.primary:disabled { opacity: .45; cursor: default; }
+  #result { min-height: 22px; margin-top: 14px; font-size: 13px; color: #7a8290; text-align: center; }
+  #result a { color: #2563eb; text-decoration: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #result a:hover { text-decoration: underline; }
+  .list { margin-top: 26px; }
+  .list-title { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #9aa2b1; margin: 0 0 10px 2px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 2px; border-bottom: 1px solid #f0f2f5; font-size: 13.5px;
+  }
+  li:last-child { border-bottom: 0; }
+  .code {
+    flex: none; min-width: 56px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #2563eb; font-weight: 500;
+  }
+  .url { flex: 1; color: #6b7382; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .copy {
+    flex: none; background: #fff; border: 1px solid #e1e5eb; color: #6b7382;
+    font-size: 12px; padding: 5px 11px; border-radius: 7px; cursor: pointer;
+    transition: border-color .15s, color .15s;
+  }
+  .copy:hover { border-color: #1c1f26; color: #1c1f26; }
+  .empty { color: #9aa2b1; font-size: 13px; padding: 18px 2px; text-align: center; }
+  .foot { text-align: center; color: #b3b9c4; font-size: 12px; margin-top: 22px; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>shortlink</h1>
-  <div class="sub">长链接转短码，短码 302 跳转</div>
+  <h1 class="title">短链接转换</h1>
+  <p class="subtitle">粘贴长链接，生成短码；访问短码会 302 跳转到原地址</p>
 
   <div class="card">
     <form id="f">
       <input id="url" type="url" placeholder="https://example.com/very/long/path" required autocomplete="off">
-      <button id="btn" type="submit">生成短链</button>
+      <button id="btn" class="primary" type="submit">生成短链</button>
     </form>
     <div id="result"></div>
+
+    <div class="list">
+      <p class="list-title">已创建的短链</p>
+      <ul id="list"></ul>
+    </div>
   </div>
 
-  <ul id="list"></ul>
+  <p class="foot">Go · Gin · 并发安全 · go test -race</p>
 </div>
 
 <script>
 const $ = s => document.querySelector(s);
 const origin = location.origin;
+const esc = s => s.replace(/[<>"&]/g, c => ({'<':'&lt;','>':'&gt;','"':'&quot;','&':'&amp;'}[c]));
 
 $('#f').addEventListener('submit', async e => {
   e.preventDefault();
@@ -66,7 +114,7 @@ $('#f').addEventListener('submit', async e => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     const short = origin + '/' + d.code;
-    $('#result').innerHTML = '短链：<a href="' + short + '" target="_blank">' + short + '</a>';
+    $('#result').innerHTML = '短链：<a href="' + short + '" target="_blank" rel="noopener">' + short + '</a>';
     $('#url').value = '';
     load();
   } catch (err) {
@@ -82,19 +130,21 @@ async function load() {
     const r = await fetch('/api/links');
     const items = await r.json();
     if (!items || !items.length) {
-      ul.innerHTML = '<div class="empty">还没有短链</div>';
+      ul.innerHTML = '<div class="empty">还没有短链，先转换一个吧</div>';
       return;
     }
     ul.innerHTML = '';
     items.slice().reverse().forEach(it => {
       const short = origin + '/' + it.code;
       const li = document.createElement('li');
-      li.innerHTML = '<span class="code">/' + it.code + '</span>' +
-                     '<span class="url">' + it.url.replace(/[<>"&]/g, c => ({'<':'&lt;','>':'&gt;','"':'&quot;','&':'&amp;'}[c])) + '</span>';
+      li.innerHTML = '<span class="code">/' + it.code + '</span><span class="url">' + esc(it.url) + '</span>';
       const b = document.createElement('button');
       b.className = 'copy';
       b.textContent = '复制';
-      b.onclick = () => navigator.clipboard.writeText(short).then(() => { b.textContent = '已复制'; setTimeout(() => b.textContent = '复制', 1200); });
+      b.onclick = () => navigator.clipboard.writeText(short).then(() => {
+        b.textContent = '已复制';
+        setTimeout(() => b.textContent = '复制', 1200);
+      });
       li.appendChild(b);
       ul.appendChild(li);
     });
