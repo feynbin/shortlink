@@ -1,102 +1,143 @@
 # shortlink
 
-一个用 Go 实现的短链接服务，路由使用 Gin，业务 handler 基于 `net/http`，重点是**并发安全**和**可测试性**。
+Go 实现的短链接服务：Gin 路由、MySQL 持久化、Redis 读缓存、并发安全、有测试、可一键容器化启动。
 
 ## 功能
 
-- 网页版：打开 `http://localhost:8081/` 即可创建和查看短链
-- `GET /api/links`：返回已创建的短链列表
-- `POST /shorten`：提交长链接，返回短码
-- `GET /:code`：按短码 302 跳转到原始链接
-- `GET /hello`：健康检查
+- 网页版：`http://localhost:8081/` 创建短链、查看列表、复制、跳转
+- `POST /shorten`：提交长链接，返回短码（同一链接幂等）
+- `GET /:code`：302 跳转到原始链接，并异步累计点击
+- `GET /api/links`：按创建时间倒序返回列表
+- `GET /healthz`：健康检查
 
-## 快速开始
-
-```bash
-go run .
-# 服务启动，监听 :8081
-```
+## 一键启动
 
 ```bash
-# 生成短码
-curl -X POST http://127.0.0.1:8081/shorten \
-  -H 'Content-Type: application/json' \
-  -d '{"url":"https://example.com/some/long/path"}'
-# {"code":"1"}
-
-# 跳转
-curl -i http://127.0.0.1:8081/1
-# HTTP/1.1 302 Found
-# Location: https://example.com/some/long/path
+docker compose up -d --build
+# 浏览器打开 http://localhost:8081
 ```
+
+包含三个服务：
+
+| 服务 | 镜像 | 作用 |
+|---|---|---|
+| app | 本地构建 | Shortlink 服务，监听 8081 |
+| mysql | mysql:8.4 | 持久化存储，数据卷 `mysql_data` |
+| redis | redis:7-alpine | 读缓存，AOF 持久化，数据卷 `redis_data` |
+
+```bash
+docker compose logs -f app     # 看日志
+docker compose down            # 停止（保留数据）
+docker compose down -v         # 停止并删除数据卷
+```
+
+## 本地运行（不装 Docker 也能跑）
+
+```bash
+# 纯内存，零依赖
+go run ./cmd/server
+
+# 接 MySQL（表会在启动时自动创建）
+MYSQL_DSN='app:apppass@tcp(127.0.0.1:3306)/shortlink?parseTime=true&charset=utf8mb4&loc=Local' \
+  go run ./cmd/server
+
+# 再接 Redis 缓存
+MYSQL_DSN='...' REDIS_ADDR='127.0.0.1:6379' go run ./cmd/server
+```
+
+环境变量：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `ADDR` | `:8081` | 监听地址 |
+| `MYSQL_DSN` | 空 | 为空时用内存存储 |
+| `REDIS_ADDR` | 空 | 为空时不启用缓存 |
+| `INDEX_FILE` | `index.html` | 首页路径 |
+
+## 目录结构
+
+```
+cmd/server/            启动装配：配置、连接、路由、优雅退出
+internal/link/
+  model.go             Link 类型
+  store.go             Store 接口（唯一的抽象点）
+  memory.go            内存实现，测试用
+  mysql.go             MySQL 实现
+  cache.go             Redis 缓存装饰器
+  service.go           业务：URL 校验、短码生成、幂等、异步计数
+  handler.go           HTTP 层
+  handler_test.go      接口与并发测试
+index.html             前端页面
+Dockerfile             多阶段构建
+docker-compose.yml     app + mysql + redis
+```
+
+## 设计要点
+
+### 1. 幂等写入靠数据库唯一索引
+
+```
+❌ SELECT 没查到 → INSERT     并发下两个请求都会漏过去
+✅ 唯一索引 + 冲突后回查
+```
+
+`url_hash`（`sha256(url)` 的十六进制）建唯一索引，同一个长链接重复提交返回同一短码。
+
+### 2. 短码用随机 base62
+
+自增短码可枚举（`/1`、`/2`、`/3`），别人能爬走全部链接。随机 6 位 base62 有约 568 亿种组合；万一碰撞，靠 `uk_code` 报错后重试，最多 5 次。
+
+### 3. 读路径加 Redis 缓存
+
+跳转是最高频操作。`CachedStore` 是 `Store` 的装饰器：先查缓存，miss 回源 MySQL 并回填，TTL 10 分钟。缓存写失败不影响主流程。
+
+### 4. 点击统计异步化
+
+跳转时用 goroutine 异步 `UPDATE clicks = clicks + 1`，不阻塞用户。失败只丢一次计数，不影响跳转。
+
+### 5. 分层与依赖倒置
+
+`handler` 只依赖 `Service`，`Service` 只依赖 `Store` 接口。测试用内存实现，生产用 MySQL，缓存是装饰器——换存储不改业务代码。
+
+### 6. 优雅退出与连接池
+
+`SetConnMaxLifetime(5m)` 防止连接被 MySQL 的 `wait_timeout` 掐断；启动时 `Ping` 快速失败；收到 SIGTERM 后 `Shutdown` 最多等 10 秒。
 
 ## 测试
 
 ```bash
-go test ./...                  # 单元测试
+go test ./...                  # 单元测试（内存实现）
 go test -race ./...            # 竞态检测
-go test -race -count=50 ./...  # 重复跑，降低竞态漏检概率
+go test -race -count=50 ./...  # 重复跑，降低漏检概率
 go vet ./...
 ```
 
-测试覆盖：
+覆盖：
 
-- `TestHandleShorten`：正常创建
-- `TestHandleRedirect`：302 与 `Location` 正确
-- `TestConcurrentShorten`：20 个并发请求
-- `TestConcurrentUniqueCodes`：100 个并发请求必须得到 100 个互不相同的短码
+- 创建与跳转
+- 幂等（同一 URL 返回同一短码）
+- 100 并发创建必须得到 100 个不同短码
+- 非法 URL
+- 列表倒序
 
-## 设计要点
+## API 示例
 
-### 为什么需要锁
+```bash
+curl -X POST http://localhost:8081/shorten \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/some/long/path"}'
+# {"code":"aB3xY9","short":"/aB3xY9","url":"https://example.com/some/long/path"}
 
-第一版用普通 map + `counter++` 发号。并发压测下 `go test -race` 报 `DATA RACE`：
+curl -i http://localhost:8081/aB3xY9
+# HTTP/1.1 302 Found
+# Location: https://example.com/some/long/path
 
+curl http://localhost:8081/api/links
 ```
-Read at 0x... by goroutine 15:
-  main.generateCode()  main.go:17     ← counter++
-Previous write at 0x... by goroutine 11:
-  main.generateCode()  main.go:17
-```
-
-两个根因：
-
-1. `counter++` 是「读 → 加 → 写」三步，不是原子操作，会丢更新
-2. Go 的 `map` 不支持并发写，严重时直接 `fatal error: concurrent map writes`
-
-### 修复方式
-
-用一把 `sync.RWMutex` 把「取号 + 入库」收成一个逻辑上的原子操作：
-
-```go
-mu.Lock()
-code := generateCode()
-codeToURL[code] = req.URL
-mu.Unlock()
-```
-
-读路径用 `RLock`，并且**在读完后立刻释放**，不把 `http.Redirect` 这类 I/O 放进临界区。
-
-选 `RWMutex` 而不是 `sync.Map`，是因为 `sync.Map` 只保护 map，计数器仍要额外用 `atomic`，两套机制容易漏加锁。
-
-### 为什么还要唯一性测试
-
-`-race` 只能证明「没有数据竞争」，不能证明业务正确。两个请求串行地拿到同一个短码时，`-race` 不会报错，但链接已经写错了。所以补了一条断言：100 个并发请求必须产生 100 个不同短码。
 
 ## 已知限制
 
-- 数据存在内存里，进程重启即丢失
-- 短码是自增数字，可被枚举，且会暴露创建量
-- 没有过期时间和容量上限
-- `ListenAndServe` 的错误未处理
-- 没有优雅退出
-
-## Roadmap
-
-- [ ] MySQL 持久化：`long_url` 唯一索引 + upsert 实现幂等
-- [ ] Redis 读缓存与过期策略，评估缓存一致性
-- [ ] 随机 base62 短码 + 碰撞重试
-- [ ] 链接过期（TTL）与访问统计
-- [ ] 限流与优雅退出（`context` + `http.Server.Shutdown`）
-- [ ] 压测与基准测试（`go test -bench`）
-- [ ] Dockerfile + GitHub Actions
+- 表结构在启动时 `CREATE TABLE IF NOT EXISTS`，未引入迁移工具
+- 未做限流与鉴权
+- 缓存只缓存读路径，未处理删除/过期（v1 没有删除功能）
+- 点击统计使用同步 UPDATE + goroutine，极高并发下应改为 Redis 计数后批量落库

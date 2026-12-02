@@ -1,0 +1,9 @@
+.git
+.idea
+.vscode
+web
+frontend
+*.test
+*.out
+Dockerfile
+docker-compose.yml
